@@ -92,7 +92,13 @@
     transition: opacity .5s var(--ease), transform .7s var(--ease);
   }
   .panel.open { opacity: 1; transform: none; pointer-events: auto; }
-  .panel .x { align-self: flex-end; color: var(--mute); padding: 4px 0 18px; }
+  .panel .top { display: flex; justify-content: flex-end; gap: 22px; }
+  .panel .x { color: var(--mute); padding: 4px 0 18px; }
+  /* "Hide info": the words go, the object stays where it is, and the room behind can be dragged again */
+  .panel .scroll, .panel .nav { transition: opacity .45s var(--ease), visibility 0s; }
+  .bare .panel .scroll, .bare .panel .nav { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .45s var(--ease), visibility 0s .45s; }
+  .bare .panel.open { pointer-events: none; background: none; }
+  .bare .panel.open .top button { pointer-events: auto; }
   .panel .x:hover { color: var(--ink); }
   .panel .scroll { flex: 1; overflow-y: auto; scrollbar-width: none; padding-right: 4px; display: flex; flex-direction: column; }
   .panel .scroll > :first-child { margin-top: auto; }
@@ -287,10 +293,10 @@
 
 <noscript>The Little Tokyo Archive needs JavaScript to show its objects.</noscript>
 
-<script src="stories.js?v=1136"></script>
-<script src="catalog.js?v=1136"></script>
-<script src="tales.js?v=1136"></script>
-<script src="map.js?v=1136"></script>
-<script type="module" src="app.js?v=1136"></script>
+<script src="stories.js?v=1137"></script>
+<script src="catalog.js?v=1137"></script>
+<script src="tales.js?v=1137"></script>
+<script src="map.js?v=1137"></script>
+<script type="module" src="app.js?v=1137"></script>
 </body>
 </html>

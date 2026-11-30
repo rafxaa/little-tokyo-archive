@@ -5,7 +5,7 @@
   Click anything to bring it forward, turn it over and read its record.
 */
 import * as THREE from 'three';
-import { buildModel } from './models.js?v=1136';
+import { buildModel } from './models.js?v=1137';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -709,6 +709,13 @@ function step(dir) {
   if (next && next !== sel) openItem(next);
 }
 
+// "Hide info" leaves the object alone on screen; the choice holds from one object to the next until it is switched back
+let bare = false;
+function setBare(on) {
+  bare = on;
+  document.body.classList.toggle('bare', bare);
+  const b = $('#toggleInfo'); if (b) { b.textContent = bare ? 'Show info' : 'Hide info'; b.setAttribute('aria-pressed', bare); }
+}
 function renderPanel(it) {
   const p = placeOf(it), s = it.story;
   const list = contextList(it), i = list.indexOf(it);
@@ -717,7 +724,10 @@ function renderPanel(it) {
     .map(t => `<button class="chip" data-thread="${t.id}">${esc(t.name)}</button>`).join('');
   const rel = it.related && STORIES.find(x => x.name === it.related);
   panel.innerHTML = `
-    <button class="x" id="closeItem" aria-label="Close">Close ✕</button>
+    <div class="top">
+      <button class="x" id="toggleInfo" aria-pressed="${bare}">${bare ? 'Show info' : 'Hide info'}</button>
+      <button class="x" id="closeItem" aria-label="Close">Close ✕</button>
+    </div>
     <div class="scroll">
       <div class="meta"><span>${it.no}</span><span>${KIND[it.form]}</span></div>
       <h2>${esc(it.title)}</h2>
@@ -743,6 +753,7 @@ function renderPanel(it) {
       <button id="next" aria-label="Next">→</button>
     </div>`;
   $('#closeItem').onclick = () => closeItem();
+  $('#toggleInfo').onclick = () => setBare(!bare);
   if ($('#begin')) $('#begin').onclick = () => beginTale(s);
   $('#prev').onclick = () => step(-1);
   $('#next').onclick = () => step(1);
@@ -799,6 +810,7 @@ document.addEventListener('keydown', e => {
   }
   if (sel) {
     if (e.key === 'Escape') closeItem();
+    else if (e.key === 'i' || e.key === 'I') setBare(!bare);
     else if (e.key === 'ArrowRight') step(1);
     else if (e.key === 'ArrowLeft') step(-1);
     return;

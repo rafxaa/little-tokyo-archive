@@ -26,7 +26,7 @@
   }
   button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
   a { color: inherit; }
-  .mono, .brand span, nav button, .tag, .label span, #hint, .panel .meta, .panel dt, .panel h4, .panel .nav, .panel .x, .chip, #threads h4, #threads i, .row, #indexCount, .none {
+  .mono, .brand span, nav button, .tag, .label span, #hint, .panel .meta, .panel dt, .panel h4, .panel .nav, #itemBar button, .chip, #threads h4, #threads i, .row, #indexCount, .none {
     font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; font-weight: 400;
   }
 
@@ -87,19 +87,21 @@
   .panel {
     position: fixed; z-index: 5; right: 0; top: 0; bottom: 0; width: min(460px, 40vw);
     display: flex; flex-direction: column;
-    padding: 22px var(--pad) 18px 12px;
+    padding: 62px var(--pad) 18px 12px;
     opacity: 0; transform: translateX(24px); pointer-events: none;
     transition: opacity .5s var(--ease), transform .7s var(--ease);
   }
   .panel.open { opacity: 1; transform: none; pointer-events: auto; }
-  .panel .top { display: flex; justify-content: flex-end; gap: 22px; }
-  .panel .x { color: var(--mute); padding: 4px 0 18px; }
+  /* Hide info and Close: pinned to the top right on every screen, outside the panel so they stay when it is hidden */
+  #itemBar { position: fixed; z-index: 6; top: 22px; right: var(--pad); display: flex; gap: 22px; opacity: 0; pointer-events: none; transition: opacity .5s var(--ease); }
+  .inspecting #itemBar { opacity: 1; pointer-events: auto; }
+  .telling #itemBar { opacity: 0; pointer-events: none; }
+  #itemBar button { color: var(--mute); padding: 4px 0; }
+  #itemBar button:hover { color: var(--ink); }
   /* "Hide info": the words go, the object stays where it is, and the room behind can be dragged again */
   .panel .scroll, .panel .nav { transition: opacity .45s var(--ease), visibility 0s; }
   .bare .panel .scroll, .bare .panel .nav { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .45s var(--ease), visibility 0s .45s; }
   .bare .panel.open { pointer-events: none; background: none; }
-  .bare .panel.open .top button { pointer-events: auto; }
-  .panel .x:hover { color: var(--ink); }
   .panel .scroll { flex: 1; overflow-y: auto; scrollbar-width: none; padding-right: 4px; display: flex; flex-direction: column; }
   .panel .scroll > :first-child { margin-top: auto; }
   .panel .scroll > :last-child { margin-bottom: auto; }
@@ -222,6 +224,7 @@
     #filters { margin: 6px 0 2px -10px; flex-wrap: wrap; }
     #hint { display: none; }
     #credit { bottom: 52px; }
+    #itemBar { top: 14px; }
     #threads { top: 64px; bottom: auto; width: auto; right: 6px; display: none; white-space: nowrap; overflow-x: auto; }
     #threads.open { display: flex; }
     #threads h4 { display: none; }
@@ -290,13 +293,14 @@
 
 <div class="label" id="label"><b></b><span></span></div>
 <aside class="panel" id="panel" aria-live="polite"></aside>
+<div id="itemBar"><button id="toggleInfo" aria-pressed="false">Hide info</button><button id="closeItem" aria-label="Close">Close ✕</button></div>
 
 <noscript>The Little Tokyo Archive needs JavaScript to show its objects.</noscript>
 
-<script src="stories.js?v=1137"></script>
-<script src="catalog.js?v=1137"></script>
-<script src="tales.js?v=1137"></script>
-<script src="map.js?v=1137"></script>
-<script type="module" src="app.js?v=1137"></script>
+<script src="stories.js?v=1140"></script>
+<script src="catalog.js?v=1140"></script>
+<script src="tales.js?v=1140"></script>
+<script src="map.js?v=1140"></script>
+<script type="module" src="app.js?v=1140"></script>
 </body>
 </html>

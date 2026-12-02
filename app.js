@@ -5,7 +5,7 @@
   Click anything to bring it forward, turn it over and read its record.
 */
 import * as THREE from 'three';
-import { buildModel } from './models.js?v=1137';
+import { buildModel } from './models.js?v=1140';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -14,6 +14,10 @@ const hash = i => { const x = Math.sin(i * 127.1 + 11.7) * 43758.5453; return x 
 const pad = (n, l = 3) => String(n).padStart(l, '0');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const narrow = () => innerWidth <= 820;
+// Phones and tablets have far less memory for pictures than a laptop: the room there holds smaller pictures,
+// and only the objects that were opened last keep their full-size ones.
+const lite = matchMedia('(pointer: coarse)').matches || innerWidth <= 820;
+const ROOM_CARD = lite ? .5 : 1, ROOM_PHOTO = lite ? 400 : 720, SHARP_PHOTO = lite ? 1200 : 1700, KEEP_SHARP = lite ? 2 : 10;
 const sideBySide = matchMedia('(min-width: 1001px) and (min-aspect-ratio: 6/5)');   // same test as the story layout in index.html
 
 const STORIES = window.STORIES.filter(s => !s.forthcoming);
@@ -133,6 +137,8 @@ function withBorder(src) {
   return c;
 }
 const tex = c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t; };
+const scrap = c => { if (c && c.width) c.width = c.height = 0; };                 // hand a canvas's memory back straight away
+const drop = t => { if (t) { const c = t.image; t.dispose(); scrap(c); } };      // the same for a texture and the canvas behind it
 
 function wrapText(x, text, maxW) {
   const words = String(text).split(/\s+/), lines = []; let line = '';
@@ -144,9 +150,9 @@ const SANS = '"Geist", "Helvetica Neue", Helvetica, Arial, sans-serif';
 const MONO = '"Geist Mono", ui-monospace, Menlo, monospace';
 
 // an index card for accounts that have no picture
-function cardCanvas(it) {
-  const W = 880, H = 550, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d');
+function cardCanvas(it, k = 1) {
+  const W = 880, H = 550, c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k);
+  const x = c.getContext('2d'); x.scale(k, k);
   x.fillStyle = '#edebe6'; x.fillRect(0, 0, W, H);
   x.fillStyle = '#111'; x.font = `400 19px ${MONO}`; x.textBaseline = 'top';
   x.fillText((SUBJECT[it.subject] || 'Account').toUpperCase(), 48, 44);
@@ -221,19 +227,19 @@ async function paint() {
   try { await Promise.all([document.fonts.load(`300 40px "Geist"`), document.fonts.load(`400 18px "Geist Mono"`)]); } catch (e) {}
   const flats = items.filter(it => it.form !== 'model');
   flats.filter(it => it.form === 'card').forEach(it => {
-    it.front.map = tex(cardCanvas(it)); it.front.color.set(0xffffff); it.front.needsUpdate = true;
-    it.back.map = tex(backCanvas(it, it.aspect)); it.back.color.set(0xffffff); it.back.needsUpdate = true;
+    it.roomTex = tex(cardCanvas(it, ROOM_CARD));
+    if (!it.sharpTex) { it.front.map = it.roomTex; it.front.color.set(0xffffff); it.front.needsUpdate = true; }
   });
   const queue = flats.filter(it => it.form !== 'card');
   const worker = async () => {
     while (queue.length) {
       const it = queue.shift();
       try {
-        const g = await grayCanvas(thumb(it.image.src), 720);
-        const c = it.form === 'print' ? withBorder(g) : g;
+        const g = await grayCanvas(thumb(it.image.src), ROOM_PHOTO);
+        const c = it.form === 'print' ? withBorder(g) : g; if (c !== g) scrap(g);
         sizeFlat(it, c.width / c.height);
-        it.front.map = tex(c); it.front.color.set(0xffffff); it.front.needsUpdate = true;
-        it.back.map = tex(backCanvas(it, it.aspect)); it.back.color.set(0xffffff); it.back.needsUpdate = true;
+        it.roomTex = tex(c);
+        if (!it.sharpTex) { it.front.map = it.roomTex; it.front.color.set(0xffffff); it.front.needsUpdate = true; }
         if (mode === 'place' || mode === 'time') relayout();
       } catch (e) { /* leave the blank sheet */ }
     }
@@ -571,12 +577,24 @@ function moveLabel(e) {
   label.style.transform = `translate(${flip ? e.clientX - 16 - label.offsetWidth : e.clientX + 18}px, ${e.clientY + 16}px)`;
 }
 
+// two fingers: pinch to move in and out
+const fingers = new Map(); let pinch = 0;
+const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
 canvas.addEventListener('pointerdown', e => {
   canvas.setPointerCapture(e.pointerId);
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (fingers.size === 2) { pinch = spread(); if (drag) drag.moved = 99; return; }
   drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: 0, onSel: sel ? pick(e, iscene, icam) === sel : false };
   userActive = performance.now();
 });
 canvas.addEventListener('pointermove', e => {
+  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (fingers.size >= 2) {
+    const d = spread(), r = pinch > 0 && d > 0 ? d / pinch : 1; pinch = d; userActive = performance.now();
+    if (tale && (tale.looking || (tale.beat && tale.beat.close))) return;
+    if (sel) sel.spin.zoom = clamp(sel.spin.zoom * r, .55, 2.2); else goal.dist = clamp(goal.dist / r, 5, 80);
+    return;
+  }
   if (drag) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
@@ -603,7 +621,9 @@ canvas.addEventListener('pointermove', e => {
   const it = pick(e, world, cam);
   if (it !== hovered) setHover(it, e); else if (it) moveLabel(e);
 });
+canvas.addEventListener('pointercancel', e => { fingers.delete(e.pointerId); pinch = 0; drag = null; });
 canvas.addEventListener('pointerup', e => {
+  fingers.delete(e.pointerId); if (fingers.size < 2) pinch = 0;
   const d = drag; drag = null;
   if (!d || d.moved > 7) return;
   if (tale) { taleStep(1); return; }          // in a story, a click moves on
@@ -679,13 +699,33 @@ function openItem(it) {
     panel.classList.add('open'); document.body.classList.add('inspecting');
     history.replaceState(null, '', '#' + it.id);
   }
-  // sharpen flat objects with the full-size picture
-  if (it.image && !it.sharp) {
-    it.sharp = true;
-    grayCanvas(it.image.src, 1700).then(g => {
-      it.front.map = tex(it.form === 'print' ? withBorder(g) : g); it.front.needsUpdate = true;
-    }).catch(() => {});
+  dress(it);
+}
+// An opened object gets its full-size picture and its back. Only the last few opened keep them; the rest go back
+// to their room picture, so memory stays level however many objects are looked at.
+const dressed = [];
+function dress(it) {
+  if (it.form === 'model') return;
+  const k = dressed.indexOf(it); if (k >= 0) dressed.splice(k, 1);
+  dressed.push(it);
+  while (dressed.length > KEEP_SHARP) undress(dressed.shift());
+  if (!it.back.map) { it.back.map = tex(backCanvas(it, it.aspect)); it.back.color.set(0xffffff); it.back.needsUpdate = true; }
+  if (it.sharp) return;
+  it.sharp = true;
+  const wear = c => { it.sharpTex = tex(c); it.front.map = it.sharpTex; it.front.color.set(0xffffff); it.front.needsUpdate = true; };
+  if (it.image) grayCanvas(it.image.src, SHARP_PHOTO).then(g => {
+    const c = it.form === 'print' ? withBorder(g) : g; if (c !== g) scrap(g);
+    if (it.sharp && !it.sharpTex) wear(c); else scrap(c);          // put away again before the picture arrived
+  }).catch(() => {});
+  else if (ROOM_CARD < 1) wear(cardCanvas(it));
+}
+function undress(it) {
+  it.sharp = false;
+  if (it.sharpTex) {
+    it.front.map = it.roomTex || null; if (!it.roomTex) it.front.color.set(0xcfcdc8);
+    it.front.needsUpdate = true; drop(it.sharpTex); it.sharpTex = null;
   }
+  if (it.back.map) { const b = it.back.map; it.back.map = null; it.back.color.set(0xe4e2dc); it.back.needsUpdate = true; drop(b); }
 }
 function closeItem(quiet) {
   if (!sel) return;
@@ -716,6 +756,8 @@ function setBare(on) {
   document.body.classList.toggle('bare', bare);
   const b = $('#toggleInfo'); if (b) { b.textContent = bare ? 'Show info' : 'Hide info'; b.setAttribute('aria-pressed', bare); }
 }
+$('#closeItem').onclick = () => closeItem();
+$('#toggleInfo').onclick = () => setBare(!bare);
 function renderPanel(it) {
   const p = placeOf(it), s = it.story;
   const list = contextList(it), i = list.indexOf(it);
@@ -724,10 +766,6 @@ function renderPanel(it) {
     .map(t => `<button class="chip" data-thread="${t.id}">${esc(t.name)}</button>`).join('');
   const rel = it.related && STORIES.find(x => x.name === it.related);
   panel.innerHTML = `
-    <div class="top">
-      <button class="x" id="toggleInfo" aria-pressed="${bare}">${bare ? 'Show info' : 'Hide info'}</button>
-      <button class="x" id="closeItem" aria-label="Close">Close ✕</button>
-    </div>
     <div class="scroll">
       <div class="meta"><span>${it.no}</span><span>${KIND[it.form]}</span></div>
       <h2>${esc(it.title)}</h2>
@@ -752,8 +790,6 @@ function renderPanel(it) {
       <span>${esc(ctxName)} · ${pad(i + 1, 2)} / ${pad(list.length, 2)}</span>
       <button id="next" aria-label="Next">→</button>
     </div>`;
-  $('#closeItem').onclick = () => closeItem();
-  $('#toggleInfo').onclick = () => setBare(!bare);
   if ($('#begin')) $('#begin').onclick = () => beginTale(s);
   $('#prev').onclick = () => step(-1);
   $('#next').onclick = () => step(1);
@@ -1060,7 +1096,9 @@ function frame(now) {
     }
     sel.obj.position.lerp(pose.p, ease * 1.1);
     sel.obj.quaternion.slerp(spinQ, ease * 1.1);
-    const spread = !(tale && sideBySide.matches) ? 1 : tale.beat && tale.beat.close ? .88 : 1 - .28 * tale.ex;   // beside the words, a close-up or a model in pieces is drawn smaller so it stays on its side
+    // beside the words, a close-up or a model in pieces is drawn smaller so it stays on its side; on a phone a model in pieces is drawn smaller so it stays on the screen
+    const shut = tale && tale.beat && tale.beat.close;
+    const spread = !tale ? 1 : sideBySide.matches ? (shut ? .88 : 1 - .28 * tale.ex) : narrow() ? (shut ? 1 : 1 - .36 * tale.ex) : 1;
     tmpS.setScalar(pose.s * sp.zoom * spread); sel.obj.scale.lerp(tmpS, ease * 1.1);
     if (sel.form !== 'model') sel.spinner.rotation.set(0, 0, 0);
   }
